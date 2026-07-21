@@ -4,12 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>TUFLOW Simulations Log Viewer</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300&family=DM+Sans:wght@300;400;500;600&display=swap" rel="stylesheet">
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
 <style>
-  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300&family=DM+Sans:wght@300;400;500;600&display=swap');
-
   *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
 
   :root {
@@ -49,6 +50,10 @@
 
   /* Drop zone */
   .dropzone {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
     border: 2px dashed var(--border2);
     border-radius: 16px;
     padding: 64px 32px;
@@ -843,6 +848,10 @@ function App() {
               onDragLeave={() => setDragging(false)}
             >
               <input type="file" accept=".log,.txt" onChange={e => processFile(e.target.files[0])} />
+              <svg className="dropzone-border">
+                <rect x="0" y="0" width="100%" height="100%"
+                      rx="16" ry="16" fill="none" strokeWidth="2" strokeDasharray="6 5" />
+              </svg>
               <span className="dropzone-icon">📋</span>
               <div className="dropzone-title">Drop your TUFLOW simulations log</div>
               <div className="dropzone-sub">or click to browse · __TUFLOW_Simulations.log</div>
