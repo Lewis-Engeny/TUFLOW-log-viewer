@@ -1,0 +1,909 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>TUFLOW Simulations Log Viewer</title>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react/18.2.0/umd/react.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/react-dom/18.2.0/umd/react-dom.production.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/babel-standalone/7.23.2/babel.min.js"></script>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=DM+Mono:ital,wght@0,300;0,400;0,500;1,300&family=DM+Sans:wght@300;400;500;600&display=swap');
+
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+  :root {
+    --bg:       #0f1117;
+    --surface:  #161b27;
+    --surface2: #1d2435;
+    --border:   #252e45;
+    --border2:  #2d3854;
+    --text:     #c8d6f0;
+    --muted:    #5a6a8a;
+    --accent:   #4f8ef7;
+    --green:    #3dd68c;
+    --amber:    #f5a623;
+    --red:      #f05252;
+    --purple:   #a78bfa;
+    --teal:     #2dd4bf;
+    --cyan:     #22d3ee;
+  }
+
+  html, body, #root { height: 100%; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 14px;
+    line-height: 1.5;
+  }
+
+  /* scrollbar */
+  ::-webkit-scrollbar { width: 6px; height: 6px; }
+  ::-webkit-scrollbar-track { background: transparent; }
+  ::-webkit-scrollbar-thumb { background: var(--border2); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+  .mono { font-family: 'DM Mono', monospace; }
+
+  /* Drop zone */
+  .dropzone {
+    border: 2px dashed var(--border2);
+    border-radius: 16px;
+    padding: 64px 32px;
+    text-align: center;
+    cursor: pointer;
+    transition: border-color .2s, background .2s;
+    background: var(--surface);
+  }
+  .dropzone:hover, .dropzone.drag-over {
+    border-color: var(--accent);
+    background: rgba(79,142,247,.06);
+  }
+  .dropzone input { display: none; }
+  .dropzone-icon {
+    font-size: 48px;
+    margin-bottom: 16px;
+    display: block;
+    opacity: .5;
+  }
+  .dropzone-title {
+    font-size: 18px;
+    font-weight: 600;
+    color: #e2eaf8;
+    margin-bottom: 8px;
+  }
+  .dropzone-sub { color: var(--muted); font-size: 13px; }
+
+  /* Layout */
+  .app { display: flex; flex-direction: column; min-height: 100vh; }
+
+  .topbar {
+    display: flex; align-items: center; gap: 12px;
+    padding: 14px 24px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    position: sticky; top: 0; z-index: 100;
+  }
+  .topbar-logo {
+    width: 28px; height: 28px; border-radius: 6px;
+    background: linear-gradient(135deg, #4f8ef7, #a78bfa);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 14px; font-weight: 700; color: #fff;
+    flex-shrink: 0;
+  }
+  .topbar-title { font-weight: 600; font-size: 15px; color: #e2eaf8; }
+  .topbar-file {
+    font-family: 'DM Mono', monospace;
+    font-size: 11px; color: var(--muted);
+    background: var(--surface2);
+    border: 1px solid var(--border);
+    padding: 3px 10px; border-radius: 20px;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+    max-width: 300px;
+  }
+  .topbar-spacer { flex: 1; }
+  .btn-ghost {
+    background: transparent; border: 1px solid var(--border);
+    color: var(--muted); padding: 5px 12px; border-radius: 8px;
+    cursor: pointer; font-family: inherit; font-size: 12px;
+    transition: all .15s;
+  }
+  .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+
+  .main { flex: 1; padding: 24px; max-width: 1400px; margin: 0 auto; width: 100%; }
+  .center-wrap { display: flex; align-items: center; justify-content: center; min-height: calc(100vh - 61px); }
+
+  /* Stat cards */
+  .stats-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(160px, 1fr));
+    gap: 12px;
+    margin-bottom: 24px;
+  }
+  .stat-card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 16px;
+  }
+  .stat-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .06em; margin-bottom: 6px; }
+  .stat-value { font-size: 26px; font-weight: 600; line-height: 1; }
+  .stat-sub { font-size: 11px; color: var(--muted); margin-top: 4px; }
+
+  /* Tabs */
+  .tabs { display: flex; gap: 4px; margin-bottom: 20px; border-bottom: 1px solid var(--border); padding-bottom: 0; }
+  .tab {
+    padding: 8px 16px; cursor: pointer; font-size: 13px; font-weight: 500;
+    color: var(--muted); background: transparent; border: none;
+    border-bottom: 2px solid transparent; margin-bottom: -1px;
+    transition: color .15s, border-color .15s; font-family: inherit;
+  }
+  .tab:hover { color: var(--text); }
+  .tab.active { color: var(--accent); border-bottom-color: var(--accent); }
+  .tab-count {
+    display: inline-block; background: var(--surface2);
+    border-radius: 10px; padding: 1px 7px; font-size: 10px;
+    margin-left: 5px; color: var(--muted);
+  }
+  .tab.active .tab-count { background: rgba(79,142,247,.15); color: var(--accent); }
+
+  /* Filters bar */
+  .filters {
+    display: flex; gap: 10px; flex-wrap: wrap; margin-bottom: 16px; align-items: center;
+  }
+  .search-wrap { position: relative; flex: 1; min-width: 200px; }
+  .search-wrap input {
+    width: 100%; padding: 8px 12px 8px 34px;
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 8px; color: var(--text); font-family: 'DM Mono', monospace;
+    font-size: 12px; outline: none; transition: border-color .15s;
+  }
+  .search-wrap input:focus { border-color: var(--accent); }
+  .search-icon {
+    position: absolute; left: 10px; top: 50%; transform: translateY(-50%);
+    color: var(--muted); font-size: 14px; pointer-events: none;
+  }
+  .filter-btn {
+    padding: 7px 12px; border-radius: 8px; cursor: pointer;
+    font-size: 12px; font-family: inherit; font-weight: 500;
+    border: 1px solid var(--border); background: var(--surface);
+    color: var(--muted); transition: all .15s; white-space: nowrap;
+  }
+  .filter-btn:hover { border-color: var(--border2); color: var(--text); }
+  .filter-btn.active { background: rgba(79,142,247,.12); border-color: var(--accent); color: var(--accent); }
+  .filter-btn.finished.active  { background: rgba(61,214,140,.1); border-color: var(--green); color: var(--green); }
+  .filter-btn.interrupted.active { background: rgba(245,166,35,.1); border-color: var(--amber); color: var(--amber); }
+  .filter-btn.unstable.active  { background: rgba(240,82,82,.1); border-color: var(--red); color: var(--red); }
+
+  /* Table */
+  .table-wrap { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; }
+  thead th {
+    text-align: left; font-size: 10px; font-weight: 600;
+    text-transform: uppercase; letter-spacing: .08em;
+    color: var(--muted); padding: 8px 12px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap; position: sticky; top: 0;
+    background: var(--bg); cursor: pointer; user-select: none;
+  }
+  thead th:hover { color: var(--text); }
+  thead th .sort-arrow { margin-left: 4px; opacity: .5; }
+  tbody tr {
+    border-bottom: 1px solid rgba(37,46,69,.5);
+    transition: background .1s;
+  }
+  tbody tr:hover { background: var(--surface); }
+  tbody td { padding: 9px 12px; font-size: 13px; vertical-align: top; }
+  .td-mono { font-family: 'DM Mono', monospace; font-size: 11px; }
+
+  /* Badges */
+  .badge {
+    display: inline-block; padding: 2px 8px; border-radius: 12px;
+    font-size: 10px; font-weight: 600; letter-spacing: .04em;
+    text-transform: uppercase; white-space: nowrap;
+  }
+  .badge-finished    { background: rgba(61,214,140,.12); color: var(--green); border: 1px solid rgba(61,214,140,.25); }
+  .badge-started     { background: rgba(79,142,247,.12); color: var(--accent); border: 1px solid rgba(79,142,247,.25); }
+  .badge-interrupted { background: rgba(245,166,35,.12); color: var(--amber); border: 1px solid rgba(245,166,35,.25); }
+  .badge-unstable    { background: rgba(240,82,82,.12); color: var(--red); border: 1px solid rgba(240,82,82,.25); }
+  .badge-licchange   { background: rgba(167,139,250,.12); color: var(--purple); border: 1px solid rgba(167,139,250,.25); }
+
+  /* Sim name parts */
+  .sim-scenario { color: var(--purple); font-weight: 500; }
+  .sim-event    { color: var(--teal); }
+  .sim-run      { color: var(--muted); }
+
+  /* Machine chip */
+  .machine-chip {
+    display: inline-block; padding: 1px 7px; border-radius: 4px;
+    font-size: 10px; font-family: 'DM Mono', monospace;
+    background: var(--surface2); border: 1px solid var(--border);
+    color: var(--muted);
+  }
+
+  /* Time display */
+  .time-val { color: var(--cyan); font-family: 'DM Mono', monospace; font-size: 11px; }
+  .time-label { color: var(--muted); font-size: 10px; margin-right: 3px; }
+
+  /* Summary cards view */
+  .sim-cards { display: flex; flex-direction: column; gap: 10px; }
+  .sim-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 10px; padding: 14px 16px;
+    display: grid; grid-template-columns: auto 1fr auto;
+    gap: 12px; align-items: start;
+    transition: border-color .15s;
+  }
+  .sim-card:hover { border-color: var(--border2); }
+  .sim-card.finished    { border-left: 3px solid var(--green); }
+  .sim-card.started     { border-left: 3px solid var(--accent); }
+  .sim-card.interrupted { border-left: 3px solid var(--amber); }
+  .sim-card.unstable    { border-left: 3px solid var(--red); }
+  .sim-card.licchange   { border-left: 3px solid var(--purple); }
+  .sim-name { font-weight: 600; font-size: 13px; margin-bottom: 4px; color: #e2eaf8; word-break: break-all; }
+  .sim-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+  .sim-detail { font-size: 11px; color: var(--muted); }
+  .sim-times { text-align: right; font-size: 11px; white-space: nowrap; }
+
+  /* Machine summary view */
+  .machine-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 16px; }
+  .machine-card {
+    background: var(--surface); border: 1px solid var(--border);
+    border-radius: 12px; padding: 16px;
+  }
+  .machine-name {
+    font-family: 'DM Mono', monospace; font-size: 14px;
+    font-weight: 500; color: #e2eaf8; margin-bottom: 12px;
+    padding-bottom: 10px; border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; gap: 8px;
+  }
+  .machine-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--green); flex-shrink: 0; }
+  .machine-stat { display: flex; justify-content: space-between; padding: 4px 0; font-size: 12px; }
+  .machine-stat-label { color: var(--muted); }
+  .machine-stat-val { color: var(--text); font-weight: 500; }
+  .build-tag {
+    display: inline-block; font-size: 10px; font-family: 'DM Mono', monospace;
+    color: var(--muted); background: var(--surface2); padding: 1px 6px;
+    border-radius: 4px; border: 1px solid var(--border);
+  }
+
+  /* Timeline axis */
+  .timeline-wrap { overflow-x: auto; padding-bottom: 8px; }
+  .timeline { position: relative; min-width: 600px; }
+  .tl-row { display: flex; align-items: center; gap: 10px; margin-bottom: 4px; min-height: 28px; }
+  .tl-label { width: 180px; flex-shrink: 0; font-size: 10px; font-family: 'DM Mono', monospace; color: var(--muted); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .tl-track { flex: 1; position: relative; height: 20px; }
+  .tl-bar {
+    position: absolute; height: 16px; top: 2px;
+    border-radius: 4px; cursor: pointer; transition: opacity .1s;
+    display: flex; align-items: center; overflow: hidden;
+    min-width: 4px;
+  }
+  .tl-bar:hover { opacity: .8; }
+  .tl-bar-label { font-size: 9px; font-family: 'DM Mono', monospace; color: #fff; padding: 0 4px; white-space: nowrap; overflow: hidden; }
+  .tl-axis { display: flex; margin-left: 190px; font-size: 9px; color: var(--muted); font-family: 'DM Mono', monospace; margin-bottom: 6px; }
+  .tl-axis-tick { flex: 1; text-align: left; }
+
+  /* Empty state */
+  .empty { text-align: center; padding: 48px; color: var(--muted); }
+
+  /* Tooltip */
+  .tooltip-wrap { position: relative; display: inline-block; }
+  .tooltip {
+    position: absolute; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+    background: #0a0d14; border: 1px solid var(--border2);
+    border-radius: 8px; padding: 8px 12px; font-size: 11px;
+    white-space: nowrap; z-index: 200; pointer-events: none;
+    box-shadow: 0 8px 24px rgba(0,0,0,.4);
+    display: none;
+    font-family: 'DM Mono', monospace;
+  }
+  .tooltip-wrap:hover .tooltip { display: block; }
+  .tooltip-row { display: flex; gap: 8px; justify-content: space-between; }
+  .tooltip-key { color: var(--muted); }
+  .tooltip-val { color: var(--text); }
+
+  /* Section header */
+  .section-head {
+    font-size: 12px; font-weight: 600; text-transform: uppercase;
+    letter-spacing: .08em; color: var(--muted);
+    margin-bottom: 12px; margin-top: 24px;
+    display: flex; align-items: center; gap: 10px;
+  }
+  .section-head::after {
+    content: ''; flex: 1; height: 1px; background: var(--border);
+  }
+
+  /* Pagination */
+  .pagination { display: flex; gap: 6px; justify-content: center; margin-top: 16px; align-items: center; }
+  .page-btn {
+    padding: 5px 10px; border-radius: 6px; cursor: pointer;
+    border: 1px solid var(--border); background: var(--surface);
+    color: var(--muted); font-family: inherit; font-size: 12px;
+    transition: all .15s;
+  }
+  .page-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .page-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+  .page-info { color: var(--muted); font-size: 12px; }
+
+  select {
+    background: var(--surface); border: 1px solid var(--border);
+    color: var(--text); padding: 7px 10px; border-radius: 8px;
+    font-family: inherit; font-size: 12px; outline: none; cursor: pointer;
+  }
+  select:focus { border-color: var(--accent); }
+</style>
+</head>
+<body>
+<div id="root"></div>
+
+<script type="text/babel">
+const { useState, useCallback, useMemo, useRef } = React;
+
+// ── PARSER ──────────────────────────────────────────────────────────────────
+
+const MONTHS = {Jan:0,Feb:1,Mar:2,Apr:3,May:4,Jun:5,Jul:6,Aug:7,Sep:8,Oct:9,Nov:10,Dec:11};
+
+function parseDate(str) {
+  // "2025-May-19 09:03"
+  const m = str.match(/(\d{4})-(\w{3})-(\d{2})\s+(\d{2}):(\d{2})/);
+  if (!m) return null;
+  return new Date(+m[1], MONTHS[m[2]] ?? 0, +m[3], +m[4], +m[5]);
+}
+
+function parseDuration(s) {
+  // "0:13:47" → seconds
+  if (!s || s.trim() === '-------') return null;
+  const p = s.trim().split(':');
+  if (p.length !== 3) return null;
+  return +p[0] * 3600 + +p[1] * 60 + +p[2];
+}
+
+function fmtDuration(secs) {
+  if (secs == null) return '—';
+  const h = Math.floor(secs / 3600);
+  const m = Math.floor((secs % 3600) / 60);
+  const s = secs % 60;
+  if (h > 0) return `${h}h ${m}m`;
+  if (m > 0) return `${m}m ${s}s`;
+  return `${s}s`;
+}
+
+function fmtDurationShort(secs) {
+  if (secs == null) return '—';
+  const h = (secs / 3600).toFixed(1);
+  return `${h}h`;
+}
+
+function parseLogLine(raw) {
+  // Timestamp
+  const tsMatch = raw.match(/^(\d{4}-\w{3}-\d{2}\s+\d{2}:\d{2})/);
+  if (!tsMatch) return null;
+  const timestamp = tsMatch[1];
+  const date = parseDate(timestamp);
+
+  // Dongle
+  const donMatch = raw.match(/Don:\s*(\d+)/);
+  const dongle = donMatch ? donMatch[1] : '';
+
+  // NWK slot
+  const nwkMatch = raw.match(/NWK\s+(\d+)\/(\d+)/);
+  const nwkSlot = nwkMatch ? +nwkMatch[1] : null;
+  const nwkTotal = nwkMatch ? +nwkMatch[2] : null;
+
+  // Machine
+  const machMatch = raw.match(/NWK\s+\d+\/\d+\s+(\S+)/);
+  const machine = machMatch ? machMatch[1] : '';
+
+  // Build
+  const buildMatch = raw.match(/Build:\s*(\S+)/);
+  const build = buildMatch ? buildMatch[1] : '';
+
+  // Timing fields: Ini CT, Ini PT, Tot CT, Tot PT
+  let iniCT = null, iniPT = null, totCT = null, totPT = null, gpu = null;
+  const iniMatch = raw.match(/Ini:\s*([\d:]+)\s+CT\s+([\d:-]+)\s+PT/);
+  if (iniMatch) { iniCT = parseDuration(iniMatch[1]); iniPT = parseDuration(iniMatch[2]); }
+  const totMatch = raw.match(/Tot:\s*([\d:]+)\s+CT\s+([\d:-]+)\s+PT/);
+  if (totMatch) { totCT = parseDuration(totMatch[1]); totPT = parseDuration(totMatch[2]); }
+  const gpuMatch = raw.match(/(GPU[x\d]+|CPU)/);
+  if (gpuMatch) gpu = gpuMatch[1];
+
+  // HPC solver
+  const hpc = /HPC Solver Used/.test(raw);
+
+  // Event type + simulation name
+  let eventType = 'started', simName = '', tcf = '', tlf = '';
+
+  if (/Finished:/.test(raw)) {
+    eventType = 'finished';
+    const m = raw.match(/Finished:\s*(\S+)/);
+    if (m) simName = m[1];
+  } else if (/Interrupted:/.test(raw)) {
+    eventType = 'interrupted';
+    const m = raw.match(/Interrupted:\s*(\S+)/);
+    if (m) simName = m[1];
+  } else if (/UNSTABLE:/.test(raw)) {
+    eventType = 'unstable';
+    const m = raw.match(/UNSTABLE:\s*(\S+)/);
+    if (m) simName = m[1];
+  } else if (/Licence Change:/.test(raw)) {
+    eventType = 'licchange';
+    const m = raw.match(/Licence Change:\s*(\S+)/);
+    if (m) simName = m[1].replace('.tcf','');
+  } else if (/Started:/.test(raw)) {
+    eventType = 'started';
+    const m = raw.match(/Started:\s*(\S+)/);
+    if (m) simName = m[1];
+  }
+
+  // TCF / TLF
+  const tcfMatch = raw.match(/(\S+\.tcf)/);
+  if (tcfMatch) tcf = tcfMatch[1];
+  const tlfMatch = raw.match(/"([^"]+\.tlf)"/);
+  if (tlfMatch) tlf = tlfMatch[1];
+
+  return { timestamp, date, dongle, nwkSlot, nwkTotal, machine, build,
+           iniCT, iniPT, totCT, totPT, gpu, hpc,
+           eventType, simName, tcf, tlf, raw };
+}
+
+function parseTUFLOWLog(text) {
+  return text.split('\n')
+    .map(l => l.trim())
+    .filter(Boolean)
+    .map(parseLogLine)
+    .filter(Boolean);
+}
+
+// ── SIM NAME DECOMPOSE ───────────────────────────────────────────────────────
+// MerriCrk_E01_100y_060m_tp28_001 → project, scenario/event, params, run
+function decomposeSimName(name) {
+  const parts = name.split('_');
+  return { full: name, parts };
+}
+
+// ── STATUS BADGE ─────────────────────────────────────────────────────────────
+function StatusBadge({ type }) {
+  const map = {
+    finished:    ['Finished',   'badge-finished'],
+    started:     ['Started',    'badge-started'],
+    interrupted: ['Interrupted','badge-interrupted'],
+    unstable:    ['Unstable',   'badge-unstable'],
+    licchange:   ['Lic Change', 'badge-licchange'],
+  };
+  const [label, cls] = map[type] ?? ['Unknown', 'badge-started'];
+  return <span className={`badge ${cls}`}>{label}</span>;
+}
+
+// ── STAT CARD ────────────────────────────────────────────────────────────────
+function StatCard({ label, value, sub, color }) {
+  return (
+    <div className="stat-card">
+      <div className="stat-label">{label}</div>
+      <div className="stat-value" style={{ color }}>{value}</div>
+      {sub && <div className="stat-sub">{sub}</div>}
+    </div>
+  );
+}
+
+// ── MACHINE SUMMARY ──────────────────────────────────────────────────────────
+function MachineSummary({ entries }) {
+  const machines = useMemo(() => {
+    const map = {};
+    entries.forEach(e => {
+      if (!map[e.machine]) map[e.machine] = { finished: 0, started: 0, interrupted: 0, unstable: 0, builds: new Set(), totalCT: 0 };
+      const m = map[e.machine];
+      m[e.eventType] = (m[e.eventType] || 0) + 1;
+      if (e.build) m.builds.add(e.build);
+      if (e.totCT) m.totalCT += e.totCT;
+    });
+    return Object.entries(map).sort((a, b) => a[0].localeCompare(b[0]));
+  }, [entries]);
+
+  return (
+    <div className="machine-grid">
+      {machines.map(([name, stats]) => (
+        <div className="machine-card" key={name}>
+          <div className="machine-name">
+            <div className="machine-dot" />
+            {name}
+          </div>
+          <div className="machine-stat">
+            <span className="machine-stat-label">Simulations finished</span>
+            <span className="machine-stat-val" style={{ color: 'var(--green)' }}>{stats.finished || 0}</span>
+          </div>
+          <div className="machine-stat">
+            <span className="machine-stat-label">Started (in-progress/aborted)</span>
+            <span className="machine-stat-val" style={{ color: 'var(--accent)' }}>{stats.started || 0}</span>
+          </div>
+          {stats.interrupted > 0 && (
+            <div className="machine-stat">
+              <span className="machine-stat-label">Interrupted</span>
+              <span className="machine-stat-val" style={{ color: 'var(--amber)' }}>{stats.interrupted}</span>
+            </div>
+          )}
+          {stats.unstable > 0 && (
+            <div className="machine-stat">
+              <span className="machine-stat-label">Unstable</span>
+              <span className="machine-stat-val" style={{ color: 'var(--red)' }}>{stats.unstable}</span>
+            </div>
+          )}
+          {stats.totalCT > 0 && (
+            <div className="machine-stat">
+              <span className="machine-stat-label">Total compute time (CT)</span>
+              <span className="machine-stat-val">{fmtDuration(stats.totalCT)}</span>
+            </div>
+          )}
+          <div style={{ marginTop: 8, display: 'flex', flexWrap: 'wrap', gap: 4 }}>
+            {[...stats.builds].map(b => <span key={b} className="build-tag">{b}</span>)}
+          </div>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// ── TIMELINE VIEW ─────────────────────────────────────────────────────────────
+function TimelineView({ entries }) {
+  // Only show finished sims with totCT
+  const finished = useMemo(() =>
+    entries.filter(e => e.eventType === 'finished' && e.date && e.totCT)
+      .sort((a, b) => a.date - b.date)
+  , [entries]);
+
+  if (!finished.length) return <div className="empty">No finished simulations with timing data.</div>;
+
+  const minDate = finished[0].date.getTime();
+  const maxDate = Math.max(...finished.map(e => e.date.getTime()));
+  const span = maxDate - minDate || 1;
+
+  // Group by machine
+  const byMachine = {};
+  finished.forEach(e => {
+    if (!byMachine[e.machine]) byMachine[e.machine] = [];
+    byMachine[e.machine].push(e);
+  });
+
+  const colMap = {
+    'EGIMELTUF01': '#4f8ef7',
+    'EGIMELTUF02': '#3dd68c',
+    'EGIMELTUF03': '#f5a623',
+    'EGIMELTUF04': '#a78bfa',
+    'EGIMELTUF05': '#22d3ee',
+    'EGIMELTUF06': '#f05252',
+    'EGIMELTUF07': '#fb923c',
+    'EGIMELTUF08': '#e879f9',
+    'EGIMELTUF09': '#86efac',
+  };
+  const machines = Object.keys(byMachine).sort();
+  const colors = machines.reduce((acc, m, i) => {
+    acc[m] = colMap[m] ?? `hsl(${(i * 47) % 360},70%,60%)`;
+    return acc;
+  }, {});
+
+  // Axis ticks
+  const tickCount = 5;
+  const ticks = Array.from({ length: tickCount }, (_, i) => {
+    const d = new Date(minDate + (span * i) / (tickCount - 1));
+    return d.toLocaleDateString('en-AU', { day: '2-digit', month: 'short', year: '2-digit' });
+  });
+
+  return (
+    <div className="timeline-wrap">
+      <div className="tl-axis">
+        {ticks.map((t, i) => <div key={i} className="tl-axis-tick">{t}</div>)}
+      </div>
+      <div className="timeline">
+        {machines.map(machine => (
+          <div key={machine}>
+            <div style={{ fontSize: 11, color: 'var(--muted)', marginBottom: 4, marginLeft: 190, fontFamily: 'DM Mono, monospace' }}>
+              <span style={{ color: colors[machine], marginRight: 6 }}>●</span>{machine}
+            </div>
+            {byMachine[machine].map((e, i) => {
+              const startSecs = e.totCT ?? 0;
+              const endMs = e.date.getTime();
+              const startMs = endMs - startSecs * 1000;
+              const left = ((startMs - minDate) / span) * 100;
+              const width = Math.max(0.3, ((endMs - startMs) / span) * 100);
+              const shortName = e.simName.split('_').slice(1).join('_');
+              return (
+                <div key={i} className="tl-row">
+                  <div className="tl-label" title={e.simName}>{shortName}</div>
+                  <div className="tl-track">
+                    <div className="tooltip-wrap" style={{ position: 'absolute', left: `${left}%`, width: `${width}%` }}>
+                      <div
+                        className="tl-bar"
+                        style={{ width: '100%', background: colors[machine] + 'cc' }}
+                      >
+                        <span className="tl-bar-label">{fmtDurationShort(e.totCT)}</span>
+                      </div>
+                      <div className="tooltip">
+                        <div className="tooltip-row"><span className="tooltip-key">Sim</span><span className="tooltip-val">{e.simName}</span></div>
+                        <div className="tooltip-row"><span className="tooltip-key">Finished</span><span className="tooltip-val">{e.timestamp}</span></div>
+                        <div className="tooltip-row"><span className="tooltip-key">CT</span><span className="tooltip-val">{fmtDuration(e.totCT)}</span></div>
+                        {e.iniCT != null && <div className="tooltip-row"><span className="tooltip-key">Init CT</span><span className="tooltip-val">{fmtDuration(e.iniCT)}</span></div>}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              );
+            })}
+            <div style={{ height: 8 }} />
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ── MAIN TABLE ───────────────────────────────────────────────────────────────
+const PAGE_SIZE = 50;
+
+function SimTable({ entries }) {
+  const [search, setSearch] = useState('');
+  const [filterStatus, setFilterStatus] = useState('all');
+  const [filterMachine, setFilterMachine] = useState('all');
+  const [sortCol, setSortCol] = useState('date');
+  const [sortDir, setSortDir] = useState('desc');
+  const [page, setPage] = useState(1);
+
+  const machines = useMemo(() => ['all', ...new Set(entries.map(e => e.machine).filter(Boolean))].sort(), [entries]);
+
+  const filtered = useMemo(() => {
+    let r = entries;
+    if (search.trim()) {
+      const q = search.toLowerCase();
+      r = r.filter(e => e.simName.toLowerCase().includes(q) || e.machine.toLowerCase().includes(q) || e.build.toLowerCase().includes(q));
+    }
+    if (filterStatus !== 'all') r = r.filter(e => e.eventType === filterStatus);
+    if (filterMachine !== 'all') r = r.filter(e => e.machine === filterMachine);
+    return r;
+  }, [entries, search, filterStatus, filterMachine]);
+
+  const sorted = useMemo(() => {
+    const dir = sortDir === 'asc' ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      if (sortCol === 'date')    return dir * ((a.date?.getTime() ?? 0) - (b.date?.getTime() ?? 0));
+      if (sortCol === 'simName') return dir * a.simName.localeCompare(b.simName);
+      if (sortCol === 'machine') return dir * a.machine.localeCompare(b.machine);
+      if (sortCol === 'totCT')   return dir * ((a.totCT ?? 0) - (b.totCT ?? 0));
+      if (sortCol === 'status')  return dir * a.eventType.localeCompare(b.eventType);
+      return 0;
+    });
+  }, [filtered, sortCol, sortDir]);
+
+  const totalPages = Math.ceil(sorted.length / PAGE_SIZE);
+  const paged = sorted.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+  const sort = (col) => {
+    if (sortCol === col) setSortDir(d => d === 'asc' ? 'desc' : 'asc');
+    else { setSortCol(col); setSortDir('asc'); }
+    setPage(1);
+  };
+  const arrow = (col) => sortCol === col ? (sortDir === 'asc' ? ' ↑' : ' ↓') : '';
+
+  const statusCounts = useMemo(() => {
+    const c = {};
+    entries.forEach(e => { c[e.eventType] = (c[e.eventType] || 0) + 1; });
+    return c;
+  }, [entries]);
+
+  return (
+    <div>
+      <div className="filters">
+        <div className="search-wrap">
+          <span className="search-icon">🔍</span>
+          <input
+            type="text" placeholder="Search simulation name, machine, build…"
+            value={search} onChange={e => { setSearch(e.target.value); setPage(1); }}
+          />
+        </div>
+        <select value={filterMachine} onChange={e => { setFilterMachine(e.target.value); setPage(1); }}>
+          {machines.map(m => <option key={m} value={m}>{m === 'all' ? 'All machines' : m}</option>)}
+        </select>
+        {['all','finished','started','interrupted','unstable'].map(s => (
+          <button
+            key={s}
+            className={`filter-btn ${s} ${filterStatus === s ? 'active' : ''}`}
+            onClick={() => { setFilterStatus(s); setPage(1); }}
+          >
+            {s === 'all' ? 'All' : s.charAt(0).toUpperCase() + s.slice(1)}
+            {s !== 'all' && statusCounts[s] ? <span className="tab-count">{statusCounts[s]}</span> : null}
+          </button>
+        ))}
+      </div>
+
+      <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 10 }}>
+        {filtered.length} of {entries.length} entries
+      </div>
+
+      <div className="table-wrap">
+        <table>
+          <thead>
+            <tr>
+              <th onClick={() => sort('date')}>Time <span className="sort-arrow">{arrow('date')}</span></th>
+              <th onClick={() => sort('status')}>Status <span className="sort-arrow">{arrow('status')}</span></th>
+              <th onClick={() => sort('simName')}>Simulation <span className="sort-arrow">{arrow('simName')}</span></th>
+              <th onClick={() => sort('machine')}>Machine <span className="sort-arrow">{arrow('machine')}</span></th>
+              <th>NWK Slot</th>
+              <th>Build</th>
+              <th onClick={() => sort('totCT')}>Total CT <span className="sort-arrow">{arrow('totCT')}</span></th>
+              <th>Init CT</th>
+              <th>GPU/Solver</th>
+            </tr>
+          </thead>
+          <tbody>
+            {paged.length === 0 ? (
+              <tr><td colSpan={9} className="empty">No matching entries.</td></tr>
+            ) : paged.map((e, i) => (
+              <tr key={i}>
+                <td className="td-mono" style={{ whiteSpace: 'nowrap', color: 'var(--muted)' }}>{e.timestamp}</td>
+                <td><StatusBadge type={e.eventType} /></td>
+                <td style={{ maxWidth: 340, wordBreak: 'break-all' }}>
+                  <span style={{ color: '#e2eaf8', fontFamily: 'DM Mono, monospace', fontSize: 11 }}>{e.simName}</span>
+                </td>
+                <td><span className="machine-chip">{e.machine}</span></td>
+                <td className="td-mono" style={{ color: 'var(--muted)' }}>
+                  {e.nwkSlot != null ? `${e.nwkSlot}/${e.nwkTotal}` : '—'}
+                </td>
+                <td><span className="build-tag">{e.build}</span></td>
+                <td className="td-mono">
+                  {e.totCT != null ? <span className="time-val">{fmtDuration(e.totCT)}</span> : <span style={{ color: 'var(--muted)' }}>—</span>}
+                </td>
+                <td className="td-mono">
+                  {e.iniCT != null ? <span style={{ color: 'var(--muted)' }}>{fmtDuration(e.iniCT)}</span> : <span style={{ color: 'var(--muted)' }}>—</span>}
+                </td>
+                <td className="td-mono" style={{ color: 'var(--teal)', fontSize: 10 }}>
+                  {e.gpu ?? '—'}{e.hpc ? <span style={{ color: 'var(--muted)', marginLeft: 4 }}>HPC</span> : null}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+
+      {totalPages > 1 && (
+        <div className="pagination">
+          <button className="page-btn" onClick={() => setPage(p => Math.max(1, p - 1))} disabled={page === 1}>‹</button>
+          {Array.from({ length: Math.min(7, totalPages) }, (_, i) => {
+            let p;
+            if (totalPages <= 7) p = i + 1;
+            else if (page <= 4) p = i + 1;
+            else if (page >= totalPages - 3) p = totalPages - 6 + i;
+            else p = page - 3 + i;
+            return (
+              <button key={p} className={`page-btn ${page === p ? 'active' : ''}`} onClick={() => setPage(p)}>{p}</button>
+            );
+          })}
+          <button className="page-btn" onClick={() => setPage(p => Math.min(totalPages, p + 1))} disabled={page === totalPages}>›</button>
+          <span className="page-info">{(page - 1) * PAGE_SIZE + 1}–{Math.min(page * PAGE_SIZE, sorted.length)} of {sorted.length}</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── APP ───────────────────────────────────────────────────────────────────────
+function App() {
+  const [entries, setEntries] = useState(null);
+  const [fileName, setFileName] = useState(null);
+  const [dragging, setDragging] = useState(false);
+  const [tab, setTab] = useState('all');
+
+  const processFile = (file) => {
+    if (!file) return;
+    setFileName(file.name);
+    const reader = new FileReader();
+    reader.onload = (e) => {
+      const parsed = parseTUFLOWLog(e.target.result);
+      setEntries(parsed);
+      setTab('all');
+    };
+    reader.readAsText(file);
+  };
+
+  const onDrop = useCallback((e) => {
+    e.preventDefault(); setDragging(false);
+    processFile(e.dataTransfer.files[0]);
+  }, []);
+
+  const stats = useMemo(() => {
+    if (!entries) return null;
+    const finished    = entries.filter(e => e.eventType === 'finished');
+    const interrupted = entries.filter(e => e.eventType === 'interrupted');
+    const unstable    = entries.filter(e => e.eventType === 'unstable');
+    const started     = entries.filter(e => e.eventType === 'started');
+    const allCTs      = finished.map(e => e.totCT).filter(Boolean);
+    const totalCT     = allCTs.reduce((a, b) => a + b, 0);
+    const avgCT       = allCTs.length ? Math.round(totalCT / allCTs.length) : null;
+    const uniqueSims  = new Set(entries.map(e => e.simName).filter(Boolean)).size;
+    const uniqueMachines = new Set(entries.map(e => e.machine).filter(Boolean)).size;
+    const builds      = new Set(entries.map(e => e.build).filter(Boolean));
+    const dateRange   = entries.filter(e => e.date).map(e => e.date);
+    const firstDate   = dateRange.length ? new Date(Math.min(...dateRange.map(d => d.getTime()))) : null;
+    const lastDate    = dateRange.length ? new Date(Math.max(...dateRange.map(d => d.getTime()))) : null;
+    return { finished, interrupted, unstable, started, totalCT, avgCT, uniqueSims, uniqueMachines, builds, firstDate, lastDate };
+  }, [entries]);
+
+  if (!entries) {
+    return (
+      <div className="app">
+        <div className="topbar">
+          <div className="topbar-logo">T</div>
+          <span className="topbar-title">TUFLOW Simulations Log Viewer</span>
+        </div>
+        <div className="center-wrap">
+          <div style={{ width: '100%', maxWidth: 520, padding: '0 24px' }}>
+            <label
+              className={`dropzone ${dragging ? 'drag-over' : ''}`}
+              onDrop={onDrop}
+              onDragOver={e => { e.preventDefault(); setDragging(true); }}
+              onDragLeave={() => setDragging(false)}
+            >
+              <input type="file" accept=".log,.txt" onChange={e => processFile(e.target.files[0])} />
+              <span className="dropzone-icon">📋</span>
+              <div className="dropzone-title">Drop your TUFLOW simulations log</div>
+              <div className="dropzone-sub">or click to browse · __TUFLOW_Simulations.log</div>
+            </label>
+          </div>
+        </div>
+      </div>
+    );
+  }
+
+  const tabDefs = [
+    { id: 'all',      label: 'All Events',  count: entries.length },
+    { id: 'machines', label: 'Machines',    count: stats.uniqueMachines },
+    { id: 'timeline', label: 'Timeline',    count: stats.finished.length },
+  ];
+
+  const fmtDate = (d) => d ? d.toLocaleDateString('en-AU', { day: '2-digit', month: 'short', year: 'numeric' }) : '—';
+
+  return (
+    <div className="app">
+      <div className="topbar">
+        <div className="topbar-logo">T</div>
+        <span className="topbar-title">TUFLOW Log Viewer</span>
+        <span className="topbar-file">{fileName}</span>
+        <div className="topbar-spacer" />
+        <button className="btn-ghost" onClick={() => { setEntries(null); setFileName(null); }}>Load new file</button>
+      </div>
+
+      <div className="main">
+        {/* Stats strip */}
+        <div className="stats-grid">
+          <StatCard label="Total Entries"    value={entries.length} color="var(--text)" />
+          <StatCard label="Finished"         value={stats.finished.length} color="var(--green)" sub={`${stats.unstable.length} unstable`} />
+          <StatCard label="In Progress / Aborted" value={stats.started.length + stats.interrupted.length} color="var(--accent)" sub={`${stats.interrupted.length} interrupted`} />
+          <StatCard label="Unique Sims"      value={stats.uniqueSims} color="var(--purple)" />
+          <StatCard label="Machines"         value={stats.uniqueMachines} color="var(--teal)" />
+          <StatCard label="Total Compute CT" value={stats.totalCT ? fmtDuration(stats.totalCT) : '—'} color="var(--cyan)" sub={stats.avgCT ? `avg ${fmtDuration(stats.avgCT)}` : null} />
+          <StatCard label="First Entry"      value={fmtDate(stats.firstDate)} color="var(--muted)" />
+          <StatCard label="Last Entry"       value={fmtDate(stats.lastDate)} color="var(--muted)" />
+        </div>
+
+        {/* Tabs */}
+        <div className="tabs">
+          {tabDefs.map(t => (
+            <button key={t.id} className={`tab ${tab === t.id ? 'active' : ''}`} onClick={() => setTab(t.id)}>
+              {t.label}
+              <span className="tab-count">{t.count}</span>
+            </button>
+          ))}
+        </div>
+
+        {/* Tab content */}
+        {tab === 'all' && <SimTable entries={entries} />}
+        {tab === 'machines' && <MachineSummary entries={entries} />}
+        {tab === 'timeline' && <TimelineView entries={entries} />}
+      </div>
+    </div>
+  );
+}
+
+ReactDOM.createRoot(document.getElementById('root')).render(<App />);
+</script>
+</body>
+</html>
